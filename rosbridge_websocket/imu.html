@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>Micro-ROS IMU Dashboard</title>
+<!-- 引入 ROSLIB -->
+<script type="text/javascript" src="https://cdn.jsdelivr.net/npm/roslib@1/build/roslib.min.js"></script>
+
+<style>
+    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f4f9; padding: 20px; }
+    h1 { text-align: center; color: #333; }
+    .status-bar { text-align: center; margin-bottom: 20px; font-weight: bold; }
+    .connected { color: green; }
+    .disconnected { color: red; }
+    
+    /* 仪表盘布局 */
+    .dashboard { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; }
+    .card {
+        background: white;
+        border-radius: 10px;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        padding: 20px;
+        width: 300px;
+        transition: transform 0.2s;
+    }
+    .card:hover { transform: translateY(-5px); }
+    .card h3 { border-bottom: 2px solid #eee; padding-bottom: 10px; margin-top: 0; color: #555; }
+    .data-row { display: flex; justify-content: space-between; margin: 10px 0; font-family: monospace; font-size: 1.1em; }
+    .label { color: #888; }
+    .value { font-weight: bold; color: #333; }
+    .footer { text-align: center; margin-top: 30px; font-size: 0.8em; color: #aaa; }
+</style>
+
+<script type="text/javascript">
+  var ros = new ROSLIB.Ros({
+    url : 'ws://localhost:9090' // 连接本地 Rosbridge
+  });
+
+  ros.on('connection', function() {
+    document.getElementById("status").innerHTML = "🟢 系统状态：已连接到 ROS Bridge";
+    document.getElementById("status").className = "status-bar connected";
+  });
+
+  ros.on('error', function(error) {
+    document.getElementById("status").innerHTML = "🔴 系统状态：连接错误";
+    document.getElementById("status").className = "status-bar disconnected";
+  });
+
+  ros.on('close', function() {
+    document.getElementById("status").innerHTML = "⚪ 系统状态：连接断开";
+    document.getElementById("status").className = "status-bar disconnected";
+  });
+
+  // 订阅 /imu/data 话题
+  var imuListener = new ROSLIB.Topic({
+    ros : ros,
+    name : '/imu/data',
+    messageType : 'sensor_msgs/msg/Imu',
+    // 【关键】必须设置 Best Effort，否则 ESP32 发的数据会被网页拒收
+    qos: {
+        reliability: "best_effort"
+    }
+  });
+
+  imuListener.subscribe(function(message) {
+    // 1. 显示基础信息
+    document.getElementById("frame_id").innerText = message.header.frame_id;
+    document.getElementById("seq").innerText = message.header.stamp.sec + "." + Math.floor(message.header.stamp.nanosec/1000000);
+
+    // 2. 显示四元数 (姿态) - 这是 Mahony 算法算出来的
+    document.getElementById("quat_w").innerText = message.orientation.w.toFixed(4);
+    document.getElementById("quat_x").innerText = message.orientation.x.toFixed(4);
+    document.getElementById("quat_y").innerText = message.orientation.y.toFixed(4);
+    document.getElementById("quat_z").innerText = message.orientation.z.toFixed(4);
+
+    // 3. 显示角速度 (Gyro)
+    document.getElementById("gyro_x").innerText = message.angular_velocity.x.toFixed(3);
+    document.getElementById("gyro_y").innerText = message.angular_velocity.y.toFixed(3);
+    document.getElementById("gyro_z").innerText = message.angular_velocity.z.toFixed(3);
+
+    // 4. 显示线加速度 (Accel)
+    document.getElementById("acc_x").innerText = message.linear_acceleration.x.toFixed(3);
+    document.getElementById("acc_y").innerText = message.linear_acceleration.y.toFixed(3);
+    document.getElementById("acc_z").innerText = message.linear_acceleration.z.toFixed(3);
+  });
+</script>
+</head>
+
+<body>
+  <h1>🚀 ESP32-S3 Micro-ROS IMU 监视器</h1>
+  <div id="status" class="status-bar disconnected">⚪ 等待连接...</div>
+
+  <div class="dashboard">
+    
+    <!-- 卡片 1: 姿态 (Orientation) -->
+    <div class="card" style="border-top: 5px solid #3498db;">
+      <h3>🧭 姿态 (Quaternion)</h3>
+      <div class="data-row"><span class="label">W:</span> <span id="quat_w" class="value">0.0000</span></div>
+      <div class="data-row"><span class="label">X:</span> <span id="quat_x" class="value">0.0000</span></div>
+      <div class="data-row"><span class="label">Y:</span> <span id="quat_y" class="value">0.0000</span></div>
+      <div class="data-row"><span class="label">Z:</span> <span id="quat_z" class="value">0.0000</span></div>
+      <div style="font-size:0.8em; color:#999; margin-top:10px;">数据来源: Mahony 融合算法</div>
+    </div>
+
+    <!-- 卡片 2: 角速度 (Gyroscope) -->
+    <div class="card" style="border-top: 5px solid #e74c3c;">
+      <h3>🔄 角速度 (rad/s)</h3>
+      <div class="data-row"><span class="label">X:</span> <span id="gyro_x" class="value">0.000</span></div>
+      <div class="data-row"><span class="label">Y:</span> <span id="gyro_y" class="value">0.000</span></div>
+      <div class="data-row"><span class="label">Z:</span> <span id="gyro_z" class="value">0.000</span></div>
+    </div>
+
+    <!-- 卡片 3: 加速度 (Accelerometer) -->
+    <div class="card" style="border-top: 5px solid #2ecc71;">
+      <h3>🚀 线加速度 (m/s²)</h3>
+      <div class="data-row"><span class="label">X:</span> <span id="acc_x" class="value">0.000</span></div>
+      <div class="data-row"><span class="label">Y:</span> <span id="acc_y" class="value">0.000</span></div>
+      <div class="data-row"><span class="label">Z:</span> <span id="acc_z" class="value">0.000</span></div>
+    </div>
+
+  </div>
+
+  <div class="footer">
+    Frame ID: <span id="frame_id">--</span> | Timestamp: <span id="seq">--</span>
+  </div>
+</body>
+</html>
